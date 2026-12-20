@@ -1,0 +1,20 @@
+[
+  {
+    "name": "supported",
+    "answerFile": "supported.txt",
+    "expectedVerdict": "supported",
+    "expectedClaims": ["supported", "supported"]
+  },
+  {
+    "name": "unsupported",
+    "answerFile": "unsupported.txt",
+    "expectedVerdict": "unsupported",
+    "expectedClaims": ["unsupported", "unsupported"]
+  },
+  {
+    "name": "in-between",
+    "answerFile": "mixed.txt",
+    "expectedVerdict": "partially_supported",
+    "expectedClaims": ["supported", "unsupported", "uncertain"]
+  }
+]

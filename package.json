@@ -1,0 +1,14 @@
+{
+  "name": "grounded-or-not",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An evidence-first, dependency-free checker for answers grounded in a reference document.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node cli.mjs --demo",
+    "check": "node cli.mjs",
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage"
+  }
+}
