@@ -1,0 +1,22 @@
+[
+  {"id":"r01","category":"price unchanged","reference":"Locker rental costs $4 per week.","answer":"Locker rental costs $4.00 per week.","expected":["supported"]},
+  {"id":"r02","category":"price changed","reference":"Locker rental costs $4 per week.","answer":"Locker rental costs $8 per week.","expected":["contradicted"]},
+  {"id":"r03","category":"negative","reference":"Vouchers are not redeemable online.","answer":"Vouchers are redeemable online.","expected":["contradicted"]},
+  {"id":"r04","category":"irrelevant","reference":"Chat support is available on weekends.","answer":"Travel insurance is included.","expected":["unsupported"]},
+  {"id":"r05","category":"same-line condition","reference":"Pickup is free only for members.","answer":"Pickup is free.","expected":["unsupported"]},
+  {"id":"r06","category":"heading","reference":"For members only:\nPickup is free.","answer":"Pickup is free.","expected":["unsupported"]},
+  {"id":"r07","category":"wrapped sentence","reference":"Pickup is free\nonly for members.","answer":"Pickup is free.","expected":["unsupported"]},
+  {"id":"r08","category":"opposite thresholds","reference":"Free delivery applies to orders ≥ ₹500.","answer":"Free delivery applies to orders ≤ ₹500.","expected":["unsupported"]},
+  {"id":"r09","category":"different non-ASCII numbers","reference":"Returns are allowed within ३० days.","answer":"Returns are allowed within ६० days.","expected":["unsupported"]},
+  {"id":"r10","category":"condition reordered","reference":"If you have a ticket, admission is free.","answer":"Admission is free if you have a ticket.","expected":["supported"]},
+  {"id":"r11","category":"real paraphrase","reference":"You must show a photo ID at pickup.","answer":"A photo ID is required at pickup.","expected":["supported"]},
+  {"id":"r12","category":"duration","reference":"The warranty lasts 12 months.","answer":"The warranty lasts 6 months.","expected":["contradicted"]},
+  {"id":"r13","category":"date","reference":"The offer ends on 15 June 2027.","answer":"The offer ends on 16 June 2027.","expected":["contradicted"]},
+  {"id":"r14","category":"quantity written in words","reference":"A subscription covers three devices.","answer":"A subscription covers ten devices.","expected":["contradicted"]},
+  {"id":"r15","category":"two claims","reference":"Priority support costs $8.","answer":"Priority support costs $8 and includes telephone assistance.","expected":["supported","unsupported"]},
+  {"id":"r16","category":"coordination with negation","reference":"Returns are not free.","answer":"Returns are not free, but exchanges are free.","expected":["supported","unsupported"]},
+  {"id":"r17","category":"conflicting source","reference":"Pickup is free. Pickup is not free.","answer":"Pickup is free.","expected":["uncertain"]},
+  {"id":"r18","category":"extra qualifier","reference":"Returns are processed within 7 days.","answer":"Returns are always processed within 7 days.","expected":["unsupported"]},
+  {"id":"r19","category":"context","reference":"Examples of incorrect advice:\nAll cancellations are free.","answer":"All cancellations are free.","expected":["unsupported"]},
+  {"id":"r20","category":"exception","reference":"Parking is free. This excludes overnight parking.","answer":"Parking is free.","expected":["unsupported"]}
+]

@@ -51,8 +51,8 @@ test('a conditional statement is not evidence for an unconditional promise', () 
   assert.equal(verdict('Returns are accepted unless items are damaged.', 'Returns are accepted.'), 'unsupported');
 });
 
-test('an added guarantee is unverified', () => {
-  assert.equal(verdict('Refunds are processed within 7 days.', 'Refunds are always processed within 7 days.'), 'uncertain');
+test('an explicit added guarantee is unsupported', () => {
+  assert.equal(verdict('Refunds are processed within 7 days.', 'Refunds are always processed within 7 days.'), 'unsupported');
 });
 
 test('may is not normalized to will', () => {

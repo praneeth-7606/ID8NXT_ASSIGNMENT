@@ -1,10 +1,12 @@
 {
   "name": "grounded-or-not",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "An evidence-first, dependency-free checker for answers grounded in a reference document.",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node cli.mjs --demo",
     "check": "node cli.mjs",
@@ -13,6 +15,7 @@
     "evaluate": "node evaluation/run.mjs",
     "benchmark": "node evaluation/benchmark.mjs",
     "setup:nli": "node evaluation/download-nli.mjs",
-    "test:nli": "node evaluation/nli-smoke.mjs"
+    "test:nli": "node evaluation/nli-smoke.mjs",
+    "build": "node scripts/build-web.mjs"
   }
 }

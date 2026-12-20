@@ -5,6 +5,14 @@ reference policy. It splits an answer into claims and reports which ones are
 supported, unsupported, contradicted or uncertain. **Node.js 22+; the default
 checker has zero dependencies and runs offline.**
 
+## Browser demo
+
+The static demo uses the same deterministic checker as the CLI in your browser.
+No API key, backend, or model download is needed, and input stays on your device.
+Build the website using `npm run build` (output in `dist/`). The optional local
+NLI mode remains available through the CLI only. GitHub Pages and Vercel can
+both publish this static build.
+
 ## Quick start
 
 ```sh
@@ -72,6 +80,8 @@ flowchart TD
 
 1. **Extract.** Split sentences, bullets, independent clauses and unambiguous
    shared subjects; retain condition/negation scope and original source spans.
+   Keep recognized heading restrictions, wrapped conditions and adjacent
+   exceptions with their claims. Exclude explicitly labelled incorrect examples.
 2. **Retrieve.** Build exact/canonical maps and an inverted term index once per
    reference. Candidate ranking uses token-set Dice overlap, with narrow
    search-only aliases. Related evidence has a threshold of 0.25 and a display
@@ -79,9 +89,10 @@ flowchart TD
    the display limit cannot hide direct conflicting evidence.
 3. **Verify.** Support complete normalized matches and controlled paraphrases
    (e.g. postage is complimentary → shipping is free). Detect opposite negation,
-   unequal fixed prices or durations with the same comparable scope/unit,
+   unequal fixed prices, durations, simple dates or counts with comparable scope,
    omitted or changed conditions, removed eligibility restrictions, stronger
-   modal/quantifier claims and certain changed deadlines. Generic word matches
+   modal/quantifier claims and certain changed deadlines. Normalize Unicode decimal
+   digits and preserve comparison operators. Generic word matches
    never prove grounding. Incompatible units and ambiguous bounds can abstain.
 4. **Resolve.** Opposing evidence wins over mere overlap; support plus direct
    contradiction becomes `uncertain`. Each output states the method and cites
@@ -143,6 +154,7 @@ commands above never require this runtime or download.
 npm install --no-save --package-lock=false @huggingface/transformers@3.8.1
 npm run setup:nli
 npm run test:nli
+npm run evaluate -- --nli
 node cli.mjs --reference examples/reference.txt --answer examples/mixed.txt --nli-model models/nli
 ```
 
@@ -177,12 +189,19 @@ abstentions and missed splits. The benchmark compares rebuilding the reference
 with reusing an index for 32 answers on 400 assertions and verifies identical
 results. See [VALIDATION.md](VALIDATION.md) for observed timings and test results.
 
+The second [review suite](evaluation/review.json) contains 20 further scenarios
+and 22 expected claims. Before the context-aware changes, 8/20 scenarios matched
+and six unsupported claims were incorrectly approved. After the changes all
+20 scenarios matched, with zero false approvals. These are regression cases
+used to guide the fixes. The original development set still scores 27/34.
+Both evaluations run in CI, with the optional NLI evaluation in a separate job.
+
 ## Where it gets things wrong
 
 - Controlled paraphrases are deliberately narrow. Multi-hop inference, pronoun
-  resolution, tables, headings and policy exceptions spanning sentences remain
-  unresolved. An apparently matching passage can lose context.
-- Numeric comparison is scoped to fixed prices or durations in matching units.
+  resolution, tables, unrecognized headings and distant or nested exceptions remain
+  unresolved. An apparently matching passage can still lose context.
+- Numeric comparison is scoped to comparable fixed quantities, dates and simple counts.
   It avoids guessing unit conversions, interpreting every range as a fixed
   value, or turning a tighter SLA into a contradiction.
 - Clause splitting and eligibility/condition recognition are heuristics in
@@ -210,5 +229,7 @@ src/               Claim extraction, index, rules and optional local model
 examples/          Fictional policy, three answer fixtures, required facts
 test/              Core and subprocess integration tests
 evaluation/        Labelled cases, metrics, benchmark and opt-in model smoke test
+web/               Static browser demo
+scripts/           Dependency-free static build
 .github/workflows/ Automated cross-platform checks
 ```

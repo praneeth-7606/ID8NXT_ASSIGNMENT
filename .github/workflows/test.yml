@@ -35,3 +35,4 @@ jobs:
       - run: npm install --no-save --package-lock=false @huggingface/transformers@3.8.1
       - run: npm run setup:nli
       - run: npm run test:nli
+      - run: npm run evaluate -- --nli

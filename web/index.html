@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare an AI answer with a reference policy, one claim at a time.">
+  <title>Grounded or not · Policy checker</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand">Grounded or not</div>
+  <a href="https://github.com/praneeth-7606/ID8NXT_ASSIGNMENT">View on GitHub ↗</a>
+</div></header>
+<main class="wrap">
+  <h1>Check an AI answer</h1>
+  <p>Compare each claim with the policy and see the evidence behind its verdict.</p>
+  <div class="bar samples"><span>Try an example</span>
+    <button type="button" data-example="mixed">Mixed</button>
+    <button type="button" data-example="supported">Supported</button>
+    <button type="button" data-example="unsupported">Unsupported</button>
+  </div>
+  <div class="columns">
+    <form id="inputs" autocomplete="off">
+      <div class="bar"><label for="policy">Reference policy</label><button type="button" id="clear">Clear all</button></div>
+      <textarea id="policy" rows="6" required maxlength="25000" placeholder="Paste the policy text here"></textarea>
+      <label for="answer">AI answer</label>
+      <textarea id="answer" rows="4" required maxlength="5000" placeholder="Paste an answer to verify"></textarea>
+      <details id="options"><summary>Required facts <small>Optional</small></summary>
+        <label for="facts">One policy fact per line</label>
+        <textarea id="facts" rows="3" maxlength="2500" placeholder="A receipt is required for returns."></textarea>
+      </details>
+      <button id="check" type="submit">Check answer <span>→</span></button>
+      <p class="privacy">Runs locally in your browser. Your text stays on this device.</p>
+    </form>
+    <section aria-labelledby="heading">
+      <div class="bar"><h2 id="heading">Claim review</h2><button id="save" type="button" hidden>Save JSON ↓</button></div>
+      <p id="status" role="status">Loading the checker…</p>
+      <div id="results"></div>
+    </section>
+  </div>
+  <footer>Rule-based checks can miss paraphrases and complex exceptions. Review the evidence before relying on a verdict.</footer>
+</main>
+</body>
+</html>

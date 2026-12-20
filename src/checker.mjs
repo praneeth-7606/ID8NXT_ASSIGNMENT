@@ -54,6 +54,9 @@ function retrieve(index, query) {
 
 function evidence(passage, relation, score) {
   return { text: passage.text, start: passage.start, end: passage.end, relation,
+    ...(passage.context ? { context: passage.context } : {}),
+    ...(passage.excluded ? { excluded: true } : {}),
+    ...(passage.scoped ? { scoped: true } : {}),
     ...(passage.interpretedText ? { interpretedText: passage.interpretedText } : {}),
     ...(score === undefined ? {} : { modelScore: Number(score.toFixed(4)) }) };
 }
@@ -61,11 +64,12 @@ function evidence(passage, relation, score) {
 function checkClaim(index, claim, id) {
   const query = describe(claim);
   const result = (verdict, method, reason, citations = []) => ({ id, ...claim, verdict, method, reason, evidence: citations });
+  if (claim.excluded) return result('uncertain', 'example', 'The answer labels this passage as an example of incorrect advice.');
   if (isQuestion(claim.text)) return result('uncertain', 'question', 'This passage is phrased as a question rather than an assertion.');
   const candidates = retrieve(index, query);
   const decisions = [];
   for (const { passage } of candidates) {
-    if (isQuestion(passage.text)) continue;
+    if (isQuestion(passage.text) || passage.excluded) continue;
     const decision = comparePolicy(passage, query);
     if (decision) decisions.push({ ...decision, passage });
   }
@@ -77,6 +81,16 @@ function checkClaim(index, claim, id) {
   if (opposing) return result('contradicted', opposing.method, opposing.reason, [evidence(opposing.passage, 'contradicts')]);
   if (scopeMismatch) return result('unsupported', scopeMismatch.method, scopeMismatch.reason, [evidence(scopeMismatch.passage, 'related')]);
   const related = candidates.filter(c => c.score >= 0.25).slice(0, 2);
+  if (related.length && related.every(c => c.passage.excluded)) {
+    return result('unsupported', 'excluded_example', 'The source labels this material as incorrect or invalid.', related.map(c => evidence(c.passage, 'related')));
+  }
+  const attribute = query.features.attribute;
+  if (attribute && related.length && related.every(({ passage }) => {
+    const other = passage.features.attribute;
+    return other && other[1] !== attribute[1] && other[2] === attribute[2];
+  })) {
+    return result('unsupported', 'different_subject', 'The policy describes this property for a different subject.', related.map(c => evidence(c.passage, 'related')));
+  }
   if (related.length && related.every(c => onlyDifferentAction(c.passage, query))) {
     return result('unsupported', 'different_predicate', 'The related policy states a different action for the same subject.', related.map(c => evidence(c.passage, 'related')));
   }
@@ -139,12 +153,12 @@ export async function checkGroundingWithNli(reference, answer, { scorePair, thre
   const result = checkGrounding(reference, answer);
   const claims = [];
   for (const claim of result.claims) {
-    if (claim.method !== 'related') { claims.push(claim); continue; }
+    if (claim.method !== 'related' || claim.scoped) { claims.push(claim); continue; }
     const signature = criticalSignature(canonical(tokens(actualText(claim))));
-    const conditional = /\b(if|unless|when|only|except|provided|without)\b/i;
+    const conditional = /\b(if|unless|when|only|except|provided|without|excludes|excluding|exceptions?|subject to|does not apply|is limited to)\b/i;
     const decisions = [];
     for (const passage of claim.evidence) {
-      if (isQuestion(passage.text) || conditional.test(actualText(claim)) || conditional.test(actualText(passage)) || criticalSignature(canonical(tokens(actualText(passage)))) !== signature) continue;
+      if (passage.excluded || passage.scoped || isQuestion(passage.text) || conditional.test(actualText(claim)) || conditional.test(actualText(passage)) || criticalSignature(canonical(tokens(actualText(passage)))) !== signature) continue;
       const prediction = await scorePair(actualText(passage), actualText(claim));
       if (!prediction || !Number.isFinite(prediction.score) || prediction.score < threshold || prediction.score > 1) continue;
       if (['entailment', 'contradiction'].includes(prediction.label)) decisions.push({ passage, ...prediction });
