@@ -10,6 +10,7 @@ const cli = fileURLToPath(new URL('../cli.mjs', import.meta.url));
 const reference = fileURLToPath(new URL('../examples/reference.txt', import.meta.url));
 const supported = fileURLToPath(new URL('../examples/supported.txt', import.meta.url));
 const mixed = fileURLToPath(new URL('../examples/mixed.txt', import.meta.url));
+const required = fileURLToPath(new URL('../examples/required-facts.json', import.meta.url));
 const run = (args = [], options = {}) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 10_000, ...options });
 
 test('one-command demo works outside the repository working directory', () => {
@@ -35,6 +36,28 @@ test('strict mode succeeds only when every claim is supported', () => {
   const failed = run(['--reference', reference, '--answer', mixed, '--strict']);
   assert.equal(failed.status, 1);
   assert.equal(JSON.parse(failed.stdout).verdict, 'partially_supported');
+});
+
+test('explicit missing required facts fail strict mode even if all answer claims are supported', () => {
+  const complete = run(['--reference', reference, '--answer', supported, '--required-facts', required, '--strict']);
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.deepEqual(JSON.parse(complete.stdout).requirements.map(r => r.status), ['present', 'present']);
+  const directory = mkdtempSync(join(tmpdir(), 'grounding-required-'));
+  try {
+    const answer = join(directory, 'answer.txt');
+    writeFileSync(answer, 'Customers can return unused items within 30 days of delivery.');
+    const missing = run(['--reference', reference, '--answer', answer, '--required-facts', required, '--strict']);
+    assert.equal(missing.status, 1);
+    assert.equal(JSON.parse(missing.stdout).verdict, 'supported');
+    assert.equal(JSON.parse(missing.stdout).requirements[1].status, 'missing');
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('optional model mode fails with a readable message for a missing local directory', () => {
+  const child = run(['--reference', reference, '--answer', supported, '--nli-model', join(tmpdir(), 'missing-nli-model-fixture-7621')]);
+  assert.equal(child.status, 2);
+  assert.equal(child.stdout, '');
+  assert.match(child.stderr, /Error:/);
 });
 
 test('help exits successfully', () => {

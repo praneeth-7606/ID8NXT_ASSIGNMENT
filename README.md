@@ -1,152 +1,214 @@
 # Grounded or not
 
-A small checker for a support assistant's answer against a reference policy.
-It returns a verdict, explanation and source evidence for each sentence or simple
-independent clause. Runs locally with **Node.js 22 or newer**. No packages,
-API keys, network requests or paid services are needed.
+An evidence-first checker for a customer-support assistant's answer against a
+reference policy. It splits an answer into claims and reports which ones are
+supported, unsupported, contradicted or uncertain. **Node.js 22+; the default
+checker has zero dependencies and runs offline.**
 
-## Run in one command
-
-After cloning this repository, run from its root:
+## Quick start
 
 ```sh
 npm start
+npm test
 ```
 
-This prints JSON for the three original cases: supported, unsupported and
-in-between. No `npm install` step is needed.
+The first command runs the three original fictional examples. No installation
+or API key is necessary. The second runs the function and CLI tests.
 
-Check your own UTF-8 text files:
+Check your own UTF-8 policy and answer files:
 
 ```sh
 node cli.mjs --reference examples/reference.txt --answer examples/mixed.txt
 ```
 
-Run the tests:
+| Example | Claim | Verdict |
+| --- | --- | --- |
+| [Supported](examples/supported.txt) | Customers can return unused items within 30 days of delivery. | `supported` |
+| [Unsupported](examples/unsupported.txt) | Every purchase includes a lifetime warranty. | `unsupported` |
+| [In-between](examples/mixed.txt) | Correct return rule, invented warranty and a $3.50 shipping fee | `partially_supported` |
 
-```sh
-npm test
+The [reference policy](examples/reference.txt) specifies that standard shipping
+costs $5.50. One claim from the mixed example returns:
+
+```json
+{
+  "id": 3,
+  "text": "Standard shipping costs $3.50.",
+  "start": 107,
+  "end": 137,
+  "verdict": "contradicted",
+  "method": "fixed_quantity",
+  "reason": "The same fixed policy quantity is $5.5, not $3.5.",
+  "evidence": [{
+    "text": "Standard shipping costs $5.50.",
+    "start": 97,
+    "end": 127,
+    "relation": "contradicts"
+  }]
+}
 ```
 
-Or use the function directly:
+Offsets are UTF-16 string indices: `reference.slice(start, end)` exactly
+reconstructs the cited text. Claim offsets refer to the answer. If a second
+clause inherits a subject, `interpretedText` shows the reconstructed wording;
+`text` and its offsets always remain an original substring.
+
+## Design
+
+```mermaid
+flowchart TD
+    A[Reference policy] --> B[Reusable passage index]
+    C[AI answer] --> D[Atomic claim extraction]
+    B --> E[Candidate retrieval]
+    D --> E
+    E --> F[Exact and controlled paraphrase rules]
+    E --> G[Quantity, condition and negation rules]
+    F --> H[Evidence and conflict resolution]
+    G --> H
+    H --> I[Claim verdicts]
+    H -. Related but unresolved .-> J[Optional local NLI]
+    J --> I
+```
+
+1. **Extract.** Split sentences, bullets, independent clauses and unambiguous
+   shared subjects; retain condition/negation scope and original source spans.
+2. **Retrieve.** Build exact/canonical maps and an inverted term index once per
+   reference. Candidate ranking uses token-set Dice overlap, with narrow
+   search-only aliases. Related evidence has a threshold of 0.25 and a display
+   limit of two passages. All indexed candidates are considered by the rules so
+   the display limit cannot hide direct conflicting evidence.
+3. **Verify.** Support complete normalized matches and controlled paraphrases
+   (e.g. postage is complimentary → shipping is free). Detect opposite negation,
+   unequal fixed prices or durations with the same comparable scope/unit,
+   omitted or changed conditions, removed eligibility restrictions, stronger
+   modal/quantifier claims and certain changed deadlines. Generic word matches
+   never prove grounding. Incompatible units and ambiguous bounds can abstain.
+4. **Resolve.** Opposing evidence wins over mere overlap; support plus direct
+   contradiction becomes `uncertain`. Each output states the method and cites
+   the original text. The optional local model can refine unresolved related
+   claims, but cannot override deterministic decisions or guarded differences.
+
+| Label | Meaning |
+| --- | --- |
+| `supported` | Evidence establishes the claim under the implemented rules (or the optional model predicts entailment). |
+| `unsupported` | No sufficient evidence, or an explicit missing scope or unsupported strengthening. |
+| `contradicted` | Comparable fixed facts disagree, or a statement is directly negated (or the optional model predicts contradiction). |
+| `uncertain` | Related evidence cannot settle the full claim, evidence conflicts, or the input is a question. |
+
+The overall verdict is `supported` when all claims are supported,
+`partially_supported` when some are supported, the shared label if every claim
+has the same other label, or `needs_review` for the remaining combinations.
+`--strict` exits 1 for any unverified claim or required fact; normal completed
+checks exit 0. Usage/input/model errors exit 2 and write to stderr.
+
+## Reuse and completeness
 
 ```js
-import { checkGrounding } from './src/checker.mjs';
+import { prepareReference } from './src/checker.mjs';
 
-const result = checkGrounding(
-  'Shipping is free. Refunds are not processed on weekends.',
-  'Shipping is free. Refunds are processed on weekends.',
-);
-console.log(result);
+const policy = prepareReference('Shipping is free. A receipt is required for returns.');
+console.log(policy.check('Postage is complimentary.', {
+  requiredFacts: ['Shipping is free.', 'A receipt is required for returns.'],
+}));
 ```
 
-## Example verdicts
+This checks one policy repeatedly without rebuilding its index. `checkGrounding`
+is the simpler two-argument function for a one-off check.
 
-All three cases use [the same fictional policy](examples/reference.txt).
+The optional explicit checklist flags missing facts:
 
-| Case | Answer contains | Overall result |
-| --- | --- | --- |
-| [Supported](examples/supported.txt) | The 30-day unused-item return rule and receipt requirement | `supported` |
-| [Unsupported](examples/unsupported.txt) | An invented lifetime warranty and loyalty benefit | `unsupported` |
-| [In-between](examples/mixed.txt) | The correct return rule, an invented warranty and an incorrect shipping amount | `partially_supported` |
+```sh
+node cli.mjs --reference examples/reference.txt --answer examples/mixed.txt --required-facts examples/required-facts.json --strict
+```
 
-For example, the mixed answer produces these claim verdicts:
+It checks that each requested fact is established by the policy first, then by a
+grounded answer claim. Statuses: `present`, `missing`, `contradicted`,
+`unverified`, `unverified_requirement`. No question is supplied in the original
+brief, so the checker does not assume every policy sentence must be mentioned.
+Completeness is reported separately from claim-level grounding.
 
-| Claim | Verdict | Evidence |
-| --- | --- | --- |
-| Customers can return unused items within 30 days of delivery. | `supported` | The complete return rule |
-| Every purchase includes a lifetime warranty. | `unsupported` | None found |
-| Standard shipping costs $3.50. | `uncertain` | Policy says $5.50; similarity alone cannot establish the claim |
+## Optional: local model verification
 
-The actual JSON also includes the exact source text and `start`/`end` offsets.
-Offsets are JavaScript UTF-16 string indices: `reference.slice(start, end)`
-reconstructs the cited passage. Claim offsets refer to the answer.
+For more complex paraphrases, an opt-in natural language inference (NLI) adapter
+pairs the retrieved passage (premise) with the answer claim (hypothesis). It
+reads the three-class model's logits and label mapping, uses a conservative 0.95
+softmax threshold, and abstains otherwise. Conditions and changed critical
+tokens (numbers, units, negation, modality, etc.) are excluded from fallback.
+The model does not receive unrelated claims and cannot generate citations.
 
-## What the labels mean
+Setup needs internet once; normal inference uses only local files. The core
+commands above never require this runtime or download.
 
-| Claim verdict | Meaning |
-| --- | --- |
-| `supported` | A complete normalized reference passage matches the claim. |
-| `contradicted` | An otherwise identical statement has the opposite explicit negation. This detection is intentionally narrow. |
-| `uncertain` | Related wording exists, but this baseline cannot establish the whole claim; also used when the reference directly conflicts with itself. |
-| `unsupported` | No sufficiently related passage was found. This means ungrounded in this reference, not necessarily false in the world. |
+```sh
+npm install --no-save --package-lock=false @huggingface/transformers@3.8.1
+npm run setup:nli
+npm run test:nli
+node cli.mjs --reference examples/reference.txt --answer examples/mixed.txt --nli-model models/nli
+```
 
-Overall results are `supported` if every claim is supported,
-`partially_supported` if some but not all are supported, the shared claim label
-if all claims have that label, and `needs_review` for other mixtures.
+The setup fetches the pinned quantized [DeBERTa NLI model](https://huggingface.co/Xenova/nli-deberta-v3-xsmall/tree/2a4f614a701367a02d51389039afc998faeda637)
+and tokenizer into gitignored `models/nli/` (roughly 100 MB). See the
+[Transformers.js documentation](https://huggingface.co/docs/transformers.js/en/custom_usage)
+for local model loading. The optional smoke test checks real premise/hypothesis
+inference; unit tests verify the fallback and guards using a controlled scorer.
+Model scores are not calibrated probabilities of truth.
 
-By default, a completed check exits `0` even when an answer is ungrounded.
-Use `--strict` to exit `1` unless every claim is supported. Input/usage errors
-exit `2`, write a short message to stderr and leave stdout empty.
-`node cli.mjs --help` lists the options.
+## Evaluation and efficiency
 
-## How it works and why
+```sh
+npm run evaluate
+npm run benchmark
+```
 
-1. Split text at newlines, semicolons and sentence boundaries. Split simple
-   coordinated clauses with an explicit subject and verb, retaining conditions
-   together. This is a heuristic, not full grammatical claim extraction.
-2. Normalize case, Unicode, whitespace and a small set of negative contractions.
-   Preserve word order, quantities, modals, negation, units and conditions.
-3. Accept complete normalized matches of assertions; questions do not establish
-   support. Detect narrow direct negations. If both
-   exist, report a reference conflict rather than choosing a convenient sentence.
-4. Rank related passages using token-set Dice overlap. A score of at least 0.25
-   retrieves up to two passages for review. This threshold is a transparent
-   heuristic, not a calibrated probability, and **never grants support**.
+The separate [hand-labelled evaluation](evaluation/cases.json) has 32 scenarios
+and 34 expected claims. It was written before the hybrid upgrade, then run
+against both versions. It is a small authored development challenge, not an
+external or held-out accuracy benchmark.
 
-This favors visible evidence and predictable behavior over broad paraphrase
-coverage. It is a deterministic baseline for the take-home, not a general
-hallucination detector. There is no accuracy claim based on these small examples.
+| Metric | Initial exact-match checker | Hybrid checker (model off) |
+| --- | ---: | ---: |
+| Exact four-way claim verdict accuracy | 23.5% (8/34) | 79.4% (27/34) |
+| Supported recall | 33.3% (4/12) | 83.3% (10/12) |
+| Supported precision | 100% (4/4) | 100% (10/10) |
+| False supported verdicts | 0 | 0 |
 
-## Tests and scope
-
-Tests cover the three original fixtures plus changed amounts/deadlines/units,
-dropped restrictions, added guarantees, modal changes, direct negation,
-conflicting references, quantified negation, paraphrases, reversed roles,
-off-topic answers, clause boundaries, Unicode evidence offsets and bad inputs.
-CLI integration tests launch real subprocesses to check file loading, JSON,
-strict exit codes, help, missing files and paths with spaces. GitHub Actions
-runs the suite on Linux and Windows with Node 22 and 24.
-See [the local validation record](VALIDATION.md) for observed results.
-
-The optional omission detector is deliberately skipped: without the customer's
-question or an explicit list of required facts, treating every reference sentence
-as mandatory would produce misleading warnings. Narrow contradiction and
-off-topic examples are covered in tests.
+The evaluation command prints all mismatches and the confusion matrix, including
+abstentions and missed splits. The benchmark compares rebuilding the reference
+with reusing an index for 32 answers on 400 assertions and verifies identical
+results. See [VALIDATION.md](VALIDATION.md) for observed timings and test results.
 
 ## Where it gets things wrong
 
-- Valid paraphrases are often `uncertain` or even `unsupported`. For example,
-  "Postage is complimentary" is not recognized as "Shipping is free."
-- Sentence/clause splitting can miss compound claims. Pronouns, tables, headings
-  and conditions spanning multiple sentences are not resolved. A matching quote
-  inside an exception section could be misread without that broader context.
-- Numeric changes are left `uncertain`, even when a person would call them wrong.
-  Different bounds are not always contradictions ("within 3 days" can also satisfy
-  "within 7 days"), so number mismatch alone is insufficient.
-- Exact matching assumes the provided reference is authoritative. It checks
-  grounding, not whether the reference itself is true or up to date.
+- Controlled paraphrases are deliberately narrow. Multi-hop inference, pronoun
+  resolution, tables, headings and policy exceptions spanning sentences remain
+  unresolved. An apparently matching passage can lose context.
+- Numeric comparison is scoped to fixed prices or durations in matching units.
+  It avoids guessing unit conversions, interpreting every range as a fixed
+  value, or turning a tighter SLA into a contradiction.
+- Clause splitting and eligibility/condition recognition are heuristics in
+  English; complex coordination, passive roles or policy exceptions can be
+  ambiguous. Search-only aliases do not prove synonym equivalence.
+- The optional model can still make confident errors and has limited retrieval
+  context; it needs separate model evaluation before production use.
 
-**One thing I would change:** add an evidence-constrained entailment model for
-paraphrases, keeping quoted evidence and an abstention option. Before trusting it,
-I would evaluate it on a separate hand-labelled set of valid paraphrases, dropped
-conditions, contradictions and genuinely unrelated claims, prioritizing the rate
-of unsupported claims incorrectly marked supported.
+**One thing I would change next:** build a reviewer-labelled policy corpus with
+adversarial paraphrases, cross-sentence exceptions and multi-document conflicts.
+Evaluate the rule-only and optional NLI modes separately, especially false
+supported claims, before calibrating the model threshold. This is preferable to
+claiming production accuracy from a small authored sample.
 
-## Codex use
+## Codex use and repository contents
 
-Built with Codex from the supplied brief. Codex implemented the checker, examples,
-tests and documentation, and ran the checks in the development environment.
-The implementation keeps the core small and avoids an API dependency so a
-reviewer can reproduce it immediately. No subscription codes, credentials,
-customer data or employer code are included.
-
-## Files
+Built using Codex from the supplied brief. The initial conservative checker was
+reviewed with additional difficult examples, then upgraded to address concrete
+failures while retaining a dependency-free default. No credentials, subscription
+codes, customer data, employer code or model weights are committed.
 
 ```text
-cli.mjs                File-based CLI and bundled demo
-src/checker.mjs        Claim splitting, matching and evidence
-examples/              Fictional policy, three answers and expected verdicts
-test/                  Function and CLI integration tests
-.github/workflows/     Cross-platform automated checks
+cli.mjs            CLI and example runner
+src/               Claim extraction, index, rules and optional local model
+examples/          Fictional policy, three answer fixtures, required facts
+test/              Core and subprocess integration tests
+evaluation/        Labelled cases, metrics, benchmark and opt-in model smoke test
+.github/workflows/ Automated cross-platform checks
 ```

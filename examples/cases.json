@@ -15,6 +15,6 @@
     "name": "in-between",
     "answerFile": "mixed.txt",
     "expectedVerdict": "partially_supported",
-    "expectedClaims": ["supported", "unsupported", "uncertain"]
+    "expectedClaims": ["supported", "unsupported", "contradicted"]
   }
 ]
