@@ -134,3 +134,14 @@ test('blank, punctuation-only and non-string inputs give actionable errors', () 
     assert.throws(() => checkGrounding('Shipping is free.', bad), /answer must be/);
   }
 });
+
+test('a list marker without a claim cannot pass vacuously', () => {
+  assert.throws(() => checkGrounding(reference, '1. '), /no claims/);
+  assert.throws(() => checkGrounding('1. ', 'Shipping is free.'), /no claims/);
+});
+
+test('questions do not establish support or contradiction', () => {
+  assert.equal(verdict('Shipping is free?', 'Shipping is free.'), 'uncertain');
+  assert.equal(verdict('Shipping is free.', 'Shipping is free?'), 'uncertain');
+  assert.equal(verdict('Shipping is not free?', 'Shipping is free.'), 'uncertain');
+});

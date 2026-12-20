@@ -61,6 +61,7 @@ export function splitClaims(text) {
       add(raw.slice(cursor), base + cursor);
     }
   }
+  if (claims.length === 0) throw new TypeError('Text contains no claims after splitting.');
   return claims;
 }
 
@@ -101,12 +102,20 @@ export function checkGrounding(reference, answer) {
   validateText(reference, 'reference');
   validateText(answer, 'answer');
   const passages = splitClaims(reference).map(passage => ({ ...passage, words: tokens(passage.text) }));
+  // A question is not an assertion, and a reference question cannot prove
+  // the claim implied by its wording.
+  const isQuestion = passage => /[?？]["'”’)]*$/u.test(passage.text);
+  const assertions = passages.filter(passage => !isQuestion(passage));
   const claims = splitClaims(answer).map((claim, index) => {
     const words = tokens(claim.text);
-    const supporting = passages.filter(passage => equal(words, passage.words));
-    const opposing = passages.filter(passage => directNegation(words, passage.words));
+    const supporting = assertions.filter(passage => equal(words, passage.words));
+    const opposing = assertions.filter(passage => directNegation(words, passage.words));
     let verdict, reason, citations;
-    if (supporting.length && opposing.length) {
+    if (isQuestion(claim)) {
+      verdict = 'uncertain';
+      reason = 'This passage is phrased as a question rather than an assertion.';
+      citations = [];
+    } else if (supporting.length && opposing.length) {
       verdict = 'uncertain';
       reason = 'The reference contains both this statement and its direct negation; review the conflict.';
       citations = [evidence(supporting[0], 'supports'), evidence(opposing[0], 'contradicts')];

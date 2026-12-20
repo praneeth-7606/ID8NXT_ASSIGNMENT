@@ -87,7 +87,8 @@ exit `2`, write a short message to stderr and leave stdout empty.
    together. This is a heuristic, not full grammatical claim extraction.
 2. Normalize case, Unicode, whitespace and a small set of negative contractions.
    Preserve word order, quantities, modals, negation, units and conditions.
-3. Accept complete normalized matches. Detect narrow direct negations. If both
+3. Accept complete normalized matches of assertions; questions do not establish
+   support. Detect narrow direct negations. If both
    exist, report a reference conflict rather than choosing a convenient sentence.
 4. Rank related passages using token-set Dice overlap. A score of at least 0.25
    retrieves up to two passages for review. This threshold is a transparent
